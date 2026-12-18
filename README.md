@@ -6,6 +6,19 @@ terms, parties, locations and checks from the pilot's Parquet export. Use the
 search box, filters, Previous and Next buttons, or the ad number to navigate.
 Click a slice to open the full-size image.
 
+## Get the app
+
+Clone this private GitHub repository over SSH using a GitHub account with
+access. You can also fork it on GitHub and use your fork's SSH URL.
+
+```sh
+git clone git@github.com:basm92/pilot_inspection.git
+cd pilot_inspection
+```
+
+The repository includes the pilot Parquet. The app opens it by default and
+fetches scan slices from Delpher as you browse.
+
 ## Install
 
 On **Linux or macOS**, install uv from your terminal.
@@ -41,12 +54,10 @@ Open [http://127.0.0.1:8765](http://127.0.0.1:8765). Stop the app with Ctrl+C.
 Use `--open` to open your default browser automatically or `--port 8767` to
 choose a different port.
 
-### Using the local pilot export
+### Using another local export
 
-If `hypotheekdata` and `pilot_inspection` are sibling folders, the app
-automatically opens `hypotheekdata/data/pilot-2/data/advertisements.parquet`.
-You can also point it to any copy of that file. Forward slashes in this
-relative path work on Windows too.
+Use `--parquet` to open a different copy of the pilot export. Forward slashes
+in this relative path work on Windows too.
 
 ```sh
 uv run --locked app.py --parquet "../hypotheekdata/data/pilot-2/data/advertisements.parquet"
@@ -54,12 +65,14 @@ uv run --locked app.py --parquet "../hypotheekdata/data/pilot-2/data/advertiseme
 
 With a full pilot checkout, the app can also use saved scan slices from
 `.work/pilot-2` and show the ad excerpt and selected article transcription from
-`data/local/pilot-2`. To supply those directories explicitly, use
-`--work-dir PATH` and `--local-dir PATH`.
+`data/local/pilot-2`. It finds these folders automatically if the export is
+from that checkout or if a sibling `hypotheekdata` checkout has an identical
+export. To supply those directories explicitly, use `--work-dir PATH` and
+`--local-dir PATH`.
 
 ### Using Hugging Face
 
-Without the sibling export, the app downloads the Parquet from
+Use `--hugging-face` to download the Parquet from
 [`hypotheken/delpher-mortgage-ads`](https://huggingface.co/datasets/hypotheken/delpher-mortgage-ads).
 Sign in with an account that can read the private dataset. Use a read token
 when prompted, or set `HF_TOKEN` in your environment.
@@ -69,9 +82,8 @@ uv run --locked hf auth login
 uv run --locked app.py --hugging-face
 ```
 
-`--hugging-face` selects the online copy even when the sibling export is
-available. The Hugging Face release contains the extracted fields. The
-transcription and excerpt panes require the local pilot files.
+The Hugging Face release contains the extracted fields. The transcription and
+excerpt panes require the local pilot files.
 
 ## How scans are matched
 

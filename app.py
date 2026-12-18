@@ -13,7 +13,8 @@ from scans import ScanError, Scans
 
 REPO = "hypotheken/delpher-mortgage-ads"
 PARQUET = Path("data/pilot-2/data/advertisements.parquet")
-SIBLING = Path(__file__).resolve().parent.parent / "hypotheekdata"
+ROOT = Path(__file__).resolve().parent
+SIBLING = ROOT.parent / "hypotheekdata"
 
 
 def read_index(path, key, columns=None):
@@ -100,7 +101,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--parquet", type=Path, help="path to a local advertisements.parquet")
-    source.add_argument("--hugging-face", action="store_true", help="use Hugging Face even with a sibling checkout")
+    source.add_argument("--hugging-face", action="store_true", help="use Hugging Face instead of the bundled pilot export")
     parser.add_argument("--work-dir", type=Path, help="pilot work folder containing the saved scan slices")
     parser.add_argument("--local-dir", type=Path, help="folder with the pilot's evidence and transcriptions Parquet files")
     parser.add_argument("--port", type=int, default=8765)
@@ -108,11 +109,18 @@ def main():
     args = parser.parse_args()
 
     parquet = args.parquet
-    if parquet is None and not args.hugging_face and (SIBLING / PARQUET).is_file():
-        parquet = SIBLING / PARQUET
+    if parquet is None and not args.hugging_face:
+        for checkout in (ROOT, SIBLING):
+            candidate = checkout / PARQUET
+            if candidate.is_file():
+                parquet = candidate
+                break
     work, local = args.work_dir, args.local_dir
-    if parquet and parquet.resolve().parts[-4:] == PARQUET.parts:
+    if parquet and parquet.is_file() and parquet.resolve().parts[-4:] == PARQUET.parts:
         checkout = parquet.resolve().parents[3]
+        sibling_export = SIBLING / PARQUET
+        if checkout == ROOT and sibling_export.is_file() and parquet.read_bytes() == sibling_export.read_bytes():
+            checkout = SIBLING
         work = work or checkout / ".work/pilot-2"
         local = local or checkout / "data/local/pilot-2"
     for folder in (args.work_dir, args.local_dir):
