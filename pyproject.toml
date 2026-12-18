@@ -1,0 +1,12 @@
+[project]
+name = "pilot-inspection"
+version = "0.1.0"
+description = "Local browser inspector for the Delpher mortgage advertisement pilot"
+requires-python = ">=3.12"
+dependencies = [
+  "flask>=3.1,<4",
+  "huggingface-hub>=1,<2",
+  "pillow>=12,<13",
+  "pyarrow>=22,<25",
+  "requests>=2.32,<3",
+]

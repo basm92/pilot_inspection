@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pilot inspection</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script defer src="{{ url_for('static', filename='scans.js') }}"></script>
+</head>
+<body>
+<header>
+  <h1>Pilot inspection</h1>
+  <form class="filters" action="{{ url_for('index') }}">
+    <label class="search">Search
+      <input type="search" name="q" value="{{ filters.q }}" placeholder="Newspaper, place, party, ad ID or check">
+    </label>
+    <label>Year
+      <select name="year">
+        <option value="">All years</option>
+        {% for year in years %}<option {{ 'selected' if filters.year == year }}>{{ year }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Ad type
+      <select name="kind">
+        <option value="">All types</option>
+        {% for kind in types %}
+          <option value="{{ kind }}" {{ 'selected' if filters.kind == kind }}>{{ kind | replace('_', ' ') }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Subset
+      <select name="subset">
+        <option value="">All ads</option>
+        <option value="flagged" {{ 'selected' if filters.subset == 'flagged' }}>Flagged ads</option>
+        <option value="rejected" {{ 'selected' if filters.subset == 'rejected' }}>Sampled filter rejects</option>
+      </select>
+    </label>
+    <button class="primary">Apply</button>
+    {% if filters.values() | select | list %}<a class="button" href="{{ url_for('index') }}">Clear</a>{% endif %}
+  </form>
+</header>
+<main>
+{% if row %}
+  <nav class="stepper" aria-label="Browse matching ads">
+    {% if position > 1 %}
+      <a class="button" href="{{ url_for('index', n=position-1, **filters) }}">← Previous</a>
+    {% else %}<button disabled>← Previous</button>{% endif %}
+    <form action="{{ url_for('index') }}">
+      {% for name, value in filters.items() %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+      <label>Ad <input aria-label="Ad number in the results" type="number" name="n" min="1" max="{{ count }}" value="{{ position }}" required></label>
+      <span>of {{ '{:,}'.format(count) }}</span>
+      <button>Go</button>
+    </form>
+    {% if position < count %}
+      <a class="button" href="{{ url_for('index', n=position+1, **filters) }}">Next →</a>
+    {% else %}<button disabled>Next →</button>{% endif %}
+  </nav>
+
+  <div class="record">
+    <div>
+      <h2>{{ row.newspaper or 'Newspaper unknown' }}</h2>
+      <div class="metadata">{{ row.date or 'Date unknown' }}{% if row.newspaper_place %} · {{ row.newspaper_place }}{% endif %}
+        · <code>{{ row.occurrence_id }}</code></div>
+    </div>
+    <div class="source-links">
+      {% if row.article_url %}<a href="{{ row.article_url }}" target="_blank" rel="noopener">Delpher article ↗</a>{% endif %}
+      {% if row.page_url %}<a href="{{ row.page_url }}" target="_blank" rel="noopener">Full page ↗</a>{% endif %}
+    </div>
+  </div>
+
+  <div class="comparison">
+    <section class="pane scan-pane" aria-labelledby="scan-title">
+      <h3 id="scan-title">Article scan</h3>
+      <p class="muted note">Several ads in the same Delpher article can share these slices.</p>
+      <div id="scans" data-url="{{ url_for('scan_list', article_id=row.article_id) }}">
+        <p id="scan-status" class="muted" role="status">Loading scans…</p>
+        <button id="retry-scans" type="button" hidden>Retry scans</button>
+        <div id="tiles"></div>
+        <noscript>Enable JavaScript to load the scans here, or open the Delpher article above.</noscript>
+      </div>
+    </section>
+
+    <section class="pane fields" aria-labelledby="fields-title">
+      <h3 id="fields-title">Extracted advertisement</h3>
+      <dl class="facts">
+        <dt>Ad type</dt><dd>{{ row.ad_types | join(', ') if row.ad_types else '—' }}</dd>
+        <dt>Loan direction</dt><dd>{{ {'supply': 'Offered', 'demand': 'Requested', 'both': 'Offered and requested'}.get(row.direction, row.direction or '—') }}</dd>
+        <dt>Locations</dt><dd>{{ row.locations | join(', ') if row.locations else '—' }}
+          {% if row.location_role or row.location_source %}<span class="muted">({{ [row.location_role, row.location_source] | select | join(' · ') }})</span>{% endif %}
+        </dd>
+        <dt>Lender category</dt><dd>{{ row.supplier_category or '—' }}</dd>
+        <dt>Borrower category</dt><dd>{{ row.demander_category or '—' }}</dd>
+        <dt>Intermediary</dt><dd>{{ row.intermediary or '—' }}</dd>
+      </dl>
+
+      <h4>Quoted rates and amounts</h4>
+      {% if row.quotes %}
+        <table>
+          <thead><tr><th scope="col">Product</th><th scope="col">Rate</th><th scope="col">Amount</th></tr></thead>
+          <tbody>
+          {% for quote in row.quotes %}
+            <tr>
+              <td>{{ quote.product or '—' }}</td>
+              <td>{{ quote.rate | number }}{% if quote.rate_high is not none %}–{{ quote.rate_high | number }}{% endif %}{% if quote.rate is not none or quote.rate_high is not none %}%{% endif %}</td>
+              <td>{{ quote.amount | number }}{% if quote.amount_high is not none %}–{{ quote.amount_high | number }}{% endif %}{% if quote.currency %} {{ quote.currency }}{% endif %}</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      {% else %}<p class="muted">No quotes extracted.</p>{% endif %}
+
+      <h4>Loan terms</h4>
+      {% if row.loan_terms %}
+        <ul>{% for term in row.loan_terms %}<li>{{ term.kind | replace('_', ' ') }} · {{ term.value }}</li>{% endfor %}</ul>
+      {% else %}<p class="muted">No terms extracted.</p>{% endif %}
+
+      <h4>Named parties</h4>
+      {% if row.parties %}
+        <ul>{% for party in row.parties %}<li>{{ party.name or '—' }}{% if party.role %} <span class="muted">· {{ party.role }}</span>{% endif %}</li>{% endfor %}</ul>
+      {% else %}<p class="muted">No parties extracted.</p>{% endif %}
+
+      {% if row.stated_locations %}
+        <h4>Places and addresses in the ad</h4>
+        <ul>{% for place in row.stated_locations %}
+          <li>{{ [place.text, place.address] | select | join(', ') or '—' }}
+            {% if place.place or place.role %}<span class="muted">({{ [place.place, place.role] | select | join(' · ') }})</span>{% endif %}
+          </li>
+        {% endfor %}</ul>
+      {% endif %}
+
+      <h4>Pilot checks</h4>
+      {% if row.checks %}<ul class="checks">{% for check in row.checks %}<li>{{ check }}</li>{% endfor %}</ul>
+      {% else %}<p class="muted">No checks flagged.</p>{% endif %}
+      <p class="muted">OCR: {{ row.ocr_method or 'unknown' }}{% if row.relevance is not none %} · Filter score: {{ '%.3f' | format(row.relevance) }}{% endif %}{% if row.rejected_check %} · Sampled filter reject{% endif %}</p>
+
+      {% if excerpt and excerpt.ad_evidence %}
+        <h4>Ad excerpt</h4>
+        <div class="transcription" lang="nl">{{ excerpt.ad_evidence }}</div>
+        {% if excerpt.amount_evidence | select | list or excerpt.rate_evidence | select | list %}
+          <details>
+            <summary>Evidence for quoted figures</summary>
+            {% for value in excerpt.amount_evidence | select %}<p lang="nl">Amount · {{ value }}</p>{% endfor %}
+            {% for value in excerpt.rate_evidence | select %}<p lang="nl">Rate · {{ value }}</p>{% endfor %}
+          </details>
+        {% endif %}
+      {% endif %}
+      {% if transcription %}
+        <details>
+          <summary>Full article transcription</summary>
+          <div class="transcription" lang="nl">{{ transcription }}</div>
+        </details>
+      {% endif %}
+    </section>
+  </div>
+{% else %}
+  <div class="empty">
+    <h2>No matching ads</h2>
+    <p>Adjust your filters to search {{ '{:,}'.format(total) }} pilot ads.</p>
+  </div>
+{% endif %}
+</main>
+</body>
+</html>
